@@ -1,0 +1,220 @@
+
+CREATE DATABASE `ecommerce_db`;
+USE `ecommerce_db`;
+
+-- Table: customers
+-- Stores user/customer information
+
+CREATE TABLE `customers` (
+`customer_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+`first_name` VARCHAR(100) NOT NULL,
+`last_name` VARCHAR(100) NOT NULL,
+`email` VARCHAR(255) NOT NULL,
+`phone` VARCHAR(30) DEFAULT NULL,
+`password_hash` VARCHAR(255) NOT NULL,
+`created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+`updated_at` TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+PRIMARY KEY (`customer_id`),
+UNIQUE KEY `uq_customers_email` (`email`),
+UNIQUE KEY `uq_customers_phone` (`phone`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Customers
+INSERT INTO customers (first_name, last_name, email, phone, password_hash)
+VALUES 
+ ('John','Doe','john@example.com','+2348012345678','hash1'),
+ ('Jane','Smith','jane@example.com','+2348098765432','hash2'),
+ ('Emily','Clark','emily@example.com','+2348076543210','hash3');
+ 
+-- Table: addresses
+-- One customer can have many addresses (shipping/billing)
+CREATE TABLE `addresses` (
+`address_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+`customer_id` INT UNSIGNED NOT NULL,
+`label` VARCHAR(50) DEFAULT 'shipping', -- e.g. 'home', 'work', 'billing'
+`line1` VARCHAR(255) NOT NULL,
+`line2` VARCHAR(255) DEFAULT NULL,
+`city` VARCHAR(100) NOT NULL,
+`state` VARCHAR(100) DEFAULT NULL,
+`postal_code` VARCHAR(30) DEFAULT NULL,
+`country` VARCHAR(100) NOT NULL,
+`created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+PRIMARY KEY (`address_id`),
+KEY `idx_addresses_customer` (`customer_id`),
+CONSTRAINT `fk_addresses_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers`(`customer_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Addresses
+INSERT INTO addresses (customer_id, label, line1, city, state, postal_code, country)
+VALUES
+ (1,'home','123 Main St','Lagos','Lagos','100001','Nigeria'),
+ (1,'work','45 Marina Rd','Lagos','Lagos','100002','Nigeria'),
+ (2,'home','56 Kings Rd','Abuja','FCT','900001','Nigeria'),
+ (3,'home','78 Hilltop Ave','Port Harcourt','Rivers','500001','Nigeria');
+
+
+-- Table: categories
+-- Product categories (hierarchy could be added later)
+CREATE TABLE `categories` (
+`category_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+`name` VARCHAR(100) NOT NULL,
+`slug` VARCHAR(120) NOT NULL,
+`description` TEXT DEFAULT NULL,
+PRIMARY KEY (`category_id`),
+UNIQUE KEY `uq_categories_name` (`name`),
+UNIQUE KEY `uq_categories_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Categories
+INSERT INTO categories (name, slug, description)
+VALUES 
+ ('Electronics','electronics','Devices and gadgets'),
+ ('Accessories','accessories','Supporting items and gadgets'),
+ ('Home Appliances','home-appliances','Appliances for household use');
+
+
+-- Table: products
+-- Stores product catalog
+CREATE TABLE `products` (
+`product_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+`sku` VARCHAR(64) NOT NULL,
+`name` VARCHAR(255) NOT NULL,
+`description` TEXT DEFAULT NULL,
+`price` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+`stock` INT NOT NULL DEFAULT 0,
+`active` TINYINT(1) NOT NULL DEFAULT 1,
+`created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+`updated_at` TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+PRIMARY KEY (`product_id`),
+UNIQUE KEY `uq_products_sku` (`sku`),
+KEY `idx_products_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Products
+INSERT INTO products (sku, name, description, price, stock)
+VALUES
+ ('LAP-001','Laptop Pro','High performance laptop',1200.00,10),
+ ('MOU-001','Wireless Mouse','Ergonomic mouse',25.00,200),
+ ('PHN-001','Smartphone X','Latest 5G smartphone',800.00,50),
+ ('FRG-001','Refrigerator','Energy efficient fridge',450.00,15);
+
+
+CREATE TABLE `product_categories` (
+`product_id` INT UNSIGNED NOT NULL,
+`category_id` INT UNSIGNED NOT NULL,
+PRIMARY KEY (`product_id`,`category_id`),
+KEY `idx_pc_category` (`category_id`),
+CONSTRAINT `fk_pc_product` FOREIGN KEY (`product_id`) REFERENCES `products`(`product_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+CONSTRAINT `fk_pc_category` FOREIGN KEY (`category_id`) REFERENCES `categories`(`category_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Product-Categories (Many-to-Many)
+INSERT INTO product_categories (product_id, category_id)
+VALUES
+ (1,1), -- Laptop in Electronics
+ (2,2), -- Mouse in Accessories
+ (3,1), -- Phone in Electronics
+ (4,3); -- Fridge in Home Appliances
+
+-- Table: orders
+-- One order belongs to one customer; has many order_items
+CREATE TABLE `orders` (
+`order_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+`customer_id` INT UNSIGNED NOT NULL,
+`order_date` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+`status` ENUM('pending','paid','processing','shipped','delivered','cancelled','refunded') NOT NULL DEFAULT 'pending',
+`total_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+`shipping_address_id` INT UNSIGNED DEFAULT NULL,
+`billing_address_id` INT UNSIGNED DEFAULT NULL,
+PRIMARY KEY (`order_id`),
+KEY `idx_orders_customer` (`customer_id`),
+CONSTRAINT `fk_orders_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers`(`customer_id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+CONSTRAINT `fk_orders_shipping_address` FOREIGN KEY (`shipping_address_id`) REFERENCES `addresses`(`address_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+CONSTRAINT `fk_orders_billing_address` FOREIGN KEY (`billing_address_id`) REFERENCES `addresses`(`address_id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Orders
+INSERT INTO orders (customer_id, status, total_amount, shipping_address_id, billing_address_id)
+VALUES
+ (1,'paid',1250.00,1,2),   -- John
+ (2,'pending',800.00,3,3), -- Jane
+ (3,'processing',450.00,4,4); -- Emily
+
+
+-- Table: order_items
+-- Line items for each order (Many-to-Many with extra data)
+CREATE TABLE `order_items` (
+  `order_item_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` BIGINT UNSIGNED NOT NULL,
+  `product_id` INT UNSIGNED NOT NULL,
+  `quantity` INT UNSIGNED NOT NULL DEFAULT 1,
+  `unit_price` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `subtotal` DECIMAL(12,2) GENERATED ALWAYS AS (`quantity` * `unit_price`) STORED,
+  PRIMARY KEY (`order_item_id`),
+  KEY `idx_oi_order` (`order_id`),
+  KEY `idx_oi_product` (`product_id`),
+  CONSTRAINT `fk_oi_order` FOREIGN KEY (`order_id`) 
+      REFERENCES `orders`(`order_id`) 
+      ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_oi_product` FOREIGN KEY (`product_id`) 
+      REFERENCES `products`(`product_id`) 
+      ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Order Items (Many-to-Many between Orders and Products)
+INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+VALUES
+ (1,1,1,1200.00), -- Laptop
+ (1,2,2,25.00),   -- 2 Mice
+ (2,3,1,800.00),  -- Phone
+ (3,4,1,450.00);  -- Fridge
+
+
+
+-- Table: payments
+-- One-to-One with orders (one payment record per order)
+CREATE TABLE `payments` (
+`payment_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+`order_id` BIGINT UNSIGNED NOT NULL,
+`amount` DECIMAL(12,2) NOT NULL,
+`method` ENUM('card','paypal','bank_transfer','cash_on_delivery') NOT NULL,
+`status` ENUM('pending','completed','failed','refunded') NOT NULL DEFAULT 'pending',
+`paid_at` TIMESTAMP NULL DEFAULT NULL,
+PRIMARY KEY (`payment_id`),
+UNIQUE KEY `uq_payments_order` (`order_id`),
+CONSTRAINT `fk_payments_order` FOREIGN KEY (`order_id`) REFERENCES `orders`(`order_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Payments (One-to-One with Orders)
+INSERT INTO payments (order_id, amount, method, status, paid_at)
+VALUES
+ (1,1250.00,'card','completed',NOW()),
+ (2,800.00,'paypal','pending',NULL),
+ (3,450.00,'cash_on_delivery','pending',NULL);
+
+
+-- Table: reviews
+-- Customers can leave reviews for products
+CREATE TABLE `reviews` (
+`review_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+`product_id` INT UNSIGNED NOT NULL,
+`customer_id` INT UNSIGNED NOT NULL,
+`rating` TINYINT UNSIGNED NOT NULL CHECK (`rating` BETWEEN 1 AND 5),
+`comment` TEXT DEFAULT NULL,
+`created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+PRIMARY KEY (`review_id`),
+KEY `idx_reviews_product` (`product_id`),
+KEY `idx_reviews_customer` (`customer_id`),
+CONSTRAINT `fk_reviews_product` FOREIGN KEY (`product_id`) REFERENCES `products`(`product_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+CONSTRAINT `fk_reviews_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers`(`customer_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Reviews
+INSERT INTO reviews (product_id, customer_id, rating, comment)
+VALUES
+ (1,1,5,'Excellent laptop!'),
+ (2,1,4,'Mouse works well but a bit small'),
+ (3,2,5,'Loving my new phone'),
+ (4,3,3,'Fridge is okay but a bit noisy');
+
+

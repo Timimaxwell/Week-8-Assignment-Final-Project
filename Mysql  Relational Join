@@ -1,0 +1,64 @@
+
+-- Step 2: Queries to Demonstrate Relationships
+-- One-to-One (Orders ↔ Payments)
+SELECT 
+  o.order_id, 
+  o.status AS order_status,
+  p.payment_id, 
+  p.method, 
+  p.status AS payment_status, 
+  p.amount
+FROM orders o
+LEFT JOIN payments p ON o.order_id = p.order_id;
+
+
+-- One-to-Many (Customers ↔ Orders)
+SELECT 
+  c.customer_id, 
+  CONCAT(c.first_name, ' ', c.last_name) AS customer_name,
+  o.order_id, 
+  o.status, 
+  o.total_amount
+FROM customers c
+LEFT JOIN orders o ON c.customer_id = o.customer_id
+ORDER BY c.customer_id;
+
+
+-- One-to-Many (Products ↔ Reviews)
+SELECT 
+  p.product_id, 
+  p.name AS product_name, 
+  r.review_id, 
+  r.rating, 
+  r.comment,
+  CONCAT(c.first_name,' ',c.last_name) AS reviewer
+FROM products p
+LEFT JOIN reviews r ON p.product_id = r.product_id
+LEFT JOIN customers c ON r.customer_id = c.customer_id
+ORDER BY p.product_id;
+
+-- Many-to-Many (Products ↔ Categories)
+SELECT 
+  p.product_id, 
+  p.name AS product_name, 
+  c.category_id, 
+  c.name AS category_name
+FROM products p
+JOIN product_categories pc ON p.product_id = pc.product_id
+JOIN categories c ON pc.category_id = c.category_id
+ORDER BY p.product_id;
+
+
+-- Many-to-Many (Orders ↔ Products via Order_Items)
+SELECT 
+  o.order_id, 
+  CONCAT(c.first_name,' ',c.last_name) AS customer,
+  p.name AS product_name, 
+  oi.quantity, 
+  oi.unit_price, 
+  oi.subtotal
+FROM orders o
+JOIN customers c ON o.customer_id = c.customer_id
+JOIN order_items oi ON o.order_id = oi.order_id
+JOIN products p ON oi.product_id = p.product_id
+ORDER BY o.order_id;
